@@ -33,4 +33,13 @@ tareaExistente.get().setRealizada(tareaActualizada.getRealizada());
              tareaRepositoria.save(tareaExistente.get());
          }
     }
+    public List<Tarea> buscarPorTitulo(String texto){
+         return tareaRepositoria.findByTituloContainingIgnoreCase(texto);
+    }
+    public List<Tarea> listarTodas(){
+         return tareaRepositoria.findAll();
+    }
+    public List<Tarea> filtrarPorEstado(Boolean realizada){
+         return tareaRepositoria.findByRealizada(realizada);
+    }
 }

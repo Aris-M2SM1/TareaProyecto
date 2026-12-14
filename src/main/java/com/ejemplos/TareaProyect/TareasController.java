@@ -21,6 +21,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collector;
+import java.util.stream.Collectors;
 
 @Component
 
@@ -53,11 +55,39 @@ public class TareasController {
 
     @FXML
     public CheckBox ChkBxRealizada;
-
-    private ObservableList<Tarea> observableList;
+    @FXML
+    public TextField txtBuscarTitulo;
+    @FXML
+    public Button btnTodas;
+    @FXML
+    public Button btnPendientes;
+    @FXML
+    public Button btnRealizada;
+    @FXML
+    public Label lblFiltroActivo;
+     ObservableList<Tarea> observableList;
+     private boolean ignorarListener = false;
+     private String filtroActivo= "TODAS";
 
     @FXML
     public void onActionChkBxRealizada(ActionEvent actionEvent) {
+        if (ignorarListener) {
+            return;
+        }
+        Tarea tareaSeleccionada = listVwListaDeTareas.getSelectionModel().getSelectedItem();
+        if (tareaSeleccionada == null) {
+            return;
+        }
+        boolean marcada = ChkBxRealizada.isSelected();
+        tareaSeleccionada.setRealizada(marcada);
+        //Guardar el cambio de estado en el repositorio a traves de TareaServicio
+        tareaServicio.update(tareaSeleccionada.getId(),tareaSeleccionada);
+        if (marcada) {
+            filtroActivo = "REALIZADAS";
+        }
+        aplicarFiltroActivo();
+        listVwListaDeTareas.refresh();
+
     }
 
     @FXML
@@ -91,17 +121,15 @@ public class TareasController {
     @FXML
     public void onActionBtnEliminar(ActionEvent actionEvent) {
         Tarea tareaSeleccionada = listVwListaDeTareas.getSelectionModel().getSelectedItem();
-        if (tareaSeleccionada != null) {
-
-            if (confirmarAccion("Eliminar tarea" + tareaSeleccionada.getTitulo())) {
+            if (confirmarAccion("Eliminar tarea" + tareaSeleccionada.getTitulo()))
                 observableList.remove(tareaSeleccionada);
-            }
-        }
+
+
     }
     @FXML
-    public void onActionBtnGuardar(ActionEvent actionEvent) { String titulo= txtFldTitulo.getText();
+    public void onActionBtnGuardar(ActionEvent actionEvent) {
         Tarea tareaSeleccionada = listVwListaDeTareas.getSelectionModel().getSelectedItem();
-        if (tareaSeleccionada != null) {
+
             tareaSeleccionada.setTitulo(txtFldTitulo.getText());
             tareaSeleccionada.setDescripcion(txtArDescripcion.getText());
             tareaSeleccionada.setRealizada(ChkBxRealizada.isSelected());
@@ -115,9 +143,7 @@ public class TareasController {
             //
             btnGuardar.setDisable(true);//
             reseleccionar();// Forzar la actualización
-        }
-        listVwListaDeTareas.getItems().add(tareaSeleccionada);
-        tareaServicio.update(tareaSeleccionada.getId(), tareaSeleccionada);
+            aplicarFiltroActivo();
     }
 
     @FXML
@@ -144,6 +170,7 @@ public class TareasController {
 
         observableList.addListener((ListChangeListener<Tarea>) change -> {
             while (change.next()) {
+                if (ignorarListener) return;
                 if (change.wasAdded()) {
                     //Iterar sobre todos los elementos agregados en este cambio
                     for (Tarea tareaAgregada : change.getAddedSubList()) {
@@ -191,7 +218,7 @@ public class TareasController {
                         txtFldTitulo.setDisable(true);
                         txtArDescripcion.setDisable(true);
                         btnNuevaTarea.setDisable(false);
-                        btnModificar.setDisable(true);
+                        btnModificar.setDisable(false);
                         btnEliminar.setDisable(false);
                         btnGuardar.setDisable(true);
                     } else {
@@ -234,7 +261,87 @@ public class TareasController {
             else
                 listVwListaDeTareas.getSelectionModel().clearSelection();
         }
+        @FXML
+    public void onActionBuscarPorTitulo(ActionEvent actionEvent) {
+        String texto = txtBuscarTitulo.getText();
+        //si esta vacio se muestran todas
+            if (texto == null || texto.isBlank()){
+                mostrarTodas();
+                return;
+            }
+            List<Tarea> resultado = tareaServicio.buscarPorTitulo(texto.trim());
+            if (resultado.isEmpty()){
+                mostrarAlerta("sin resultados", "no se encontraron tareas con el titulo:\""+ texto.trim() + "\"");
+            } else {
+                //actualiza la lista de tareas
+                actualizarListaTareas(resultado);
+            }
     }
+    @FXML
+
+    public void onActionMostrarTodas(ActionEvent actionEvent) {
+        txtBuscarTitulo.clear();
+        List<Tarea> todas = tareaServicio.listarTodas();
+        actualizarListaTareas(todas);
+    }
+    public void mostrarAlerta(String titulo, String mensaje){
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle(titulo);
+        alert.setHeaderText(null);
+        alert.setContentText(mensaje);
+        alert.showAndWait();
+    }
+     private void mostrarTodas() {
+        txtBuscarTitulo.clear();
+        List<Tarea> todas = tareaServicio.listarTodas();
+        actualizarListaTareas(todas);
+     }
+     private void actualizarListaTareas(List<Tarea> tareas) {
+        ignorarListener = true;
+        observableList.setAll(tareas);
+        ignorarListener = false;
+     }
+     public void
+    onActionFiltrarTodas(ActionEvent actionEvent){
+        mostrarTodas();
+        lblFiltroActivo.setText("Filtro:Todas");
+     }
+     public void
+             onActionFiltrarPendientes(ActionEvent actionEvent){
+        List<Tarea> todas= tareaServicio.listarTodas();
+        List<Tarea> pendientes= todas.stream().filter(tarea -> ! tarea.getRealizada()).collect(Collectors.toList());
+         actualizarListaTareas(pendientes);
+         lblFiltroActivo.setText("Filtro:Pendientes");
+     }
+     public void onActionFiltrarRealizadas(ActionEvent actionEvent){
+        List<Tarea> todas = tareaServicio.listarTodas();
+        List<Tarea> realizadas = todas.stream().filter(tarea -> tarea.getRealizada()).collect(Collectors.toList());
+
+        actualizarListaTareas(realizadas);
+        lblFiltroActivo.setText("Filtro:Realizadas");
+     }
+    private void aplicarFiltroActivo() {
+       if ("PENDIENTES".equals(filtroActivo)) {
+           List<Tarea> todas = tareaServicio.listarTodas();
+           List<Tarea> realizadas = todas.stream()
+                   .filter(Tarea::getRealizada)
+                   .collect(Collectors.toList());
+            actualizarListaTareas(realizadas);
+           lblFiltroActivo.setText("Filtro: Realizadas");
+       }else  if("REALIZADAS".equals(filtroActivo)) {
+           List<Tarea> todas = tareaServicio.listarTodas();
+           List<Tarea> realizadas = todas.stream()
+                   .filter(Tarea::getRealizada).collect(Collectors.toList());
+           actualizarListaTareas(realizadas);
+           lblFiltroActivo.setText("Filtro: Realizadas");
+       } else {
+           filtroActivo = "TODAS";
+           mostrarTodas();
+           lblFiltroActivo.setText("Filtro: Todas");
+        }
+    }
+}
+
 
 
 
